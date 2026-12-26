@@ -1,10 +1,19 @@
 # VoltSense
 
-What happens when one cell in a 12-cell pack drops by 250 mV? The pack voltage barely changes, but the controller detects the imbalance and cuts simulated current. Clearing the fault leaves the trip latched until an idle reset.
+[**Open the interactive replay**](https://purav-parikh.github.io/puravparikhh.github.io/replay.html) · [C++ controller](controller.h) · [Python model](core.py) · [Test scenarios](suite.py)
+
+A 12-cell battery simulator for testing how a controller responds to faulty sensor readings. The replay runs in your browser using recorded desktop data.
+
+| Select in the replay | What to watch |
+| --- | --- |
+| Drive | The pack supplies 2 A with all cells at 3.75 V. |
+| Weak cell | Cell 7 drops to 3.50 V. The 250 mV spread exceeds the 200 mV threshold and current falls to zero. |
+| Restored | The voltage recovers. The fault stays latched. |
+| Reset, then Resume | Reset clears the latch in idle. A new drive command restores 2 A. |
 
 ![Dashboard showing a simulated trip](Trip.png)
 
-**Try it without a compiler.** Download the repository and open [Replay.html](Replay.html) locally to explore a recorded run.
+For offline playback, download the repository and open [Replay.html](Replay.html) locally.
 
 ## Run the simulation
 
