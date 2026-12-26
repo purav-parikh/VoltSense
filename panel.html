@@ -1,0 +1,66 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>VoltSense · Pack monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f4;color:#172d3b;font:15px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}header{background:#102837;color:white}main,nav{max-width:1190px;margin:auto;padding:18px 26px}nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}strong{font-size:24px;letter-spacing:-1px}strong b{color:#60ecd2}small,h2,label{font-size:12px;font-weight:650;letter-spacing:1px;text-transform:uppercase}nav small{color:#b8d2db}section,aside,article{background:white;border:1px solid #d7e1e5;border-radius:14px;padding:19px}#status{background:#d7f6ec;color:#095e52;margin-bottom:14px;border-left:5px solid;padding:15px 19px}#status.bad{background:#ffe4dd;color:#9c2f21}h1,h2{margin:0}h1{font-size:21px}h2{margin-bottom:14px;color:#516879}#metrics,#cells,.layout,.buttons{display:grid;gap:10px}#metrics{grid-template-columns:repeat(4,1fr);margin-bottom:14px}article{padding:14px 18px}article div{font-size:28px;font-weight:650}label,footer{color:#597181}.layout{grid-template-columns:1fr 285px;gap:14px}#cells{grid-template-columns:repeat(6,1fr)}.cell{background:#f1f6f8;border-radius:8px;padding:10px;font-size:13px}.cell b{display:block;font-size:19px;margin:4px 0}.warn{background:#ffe1d8;color:#a92e1b}i{display:block;height:5px;border-radius:5px;margin-top:9px;background:#149888}.warn i{background:#d44932}section+section{margin-top:14px}.buttons{grid-template-columns:repeat(3,1fr);gap:5px}button{cursor:pointer;font:600 14px 'Segoe UI',sans-serif;border:1px solid #cbd8df;color:#1a3849;background:white;border-radius:8px;padding:10px;width:100%;margin-bottom:8px}button:hover{background:#e4f4f3}button.on,#play{background:#116b68;color:white}#stop{background:#b62e29;color:white;border:0}hr{border:0;border-top:1px solid #dae4e9;margin:11px 0 18px}footer{font-size:13px;margin-top:13px}svg{width:100%;display:block}text{fill:#556b79;font:13px 'Segoe UI',sans-serif}input{width:100%;accent-color:#116b68}p{line-height:1.55}#info{font-size:14px} [hidden]{display:none!important}@media(max-width:960px){.layout{grid-template-columns:1fr}#cells{grid-template-columns:repeat(3,1fr)}#metrics{grid-template-columns:1fr 1fr}main{padding:12px}article div{font-size:22px}.cell{padding:8px}aside{grid-row:1}.cell b{font-size:16px}}
+</style>
+<header><nav><strong><b>ϟ</b> VoltSense</strong><small id=source>Connecting</small><small>12S &nbsp; / &nbsp; Synthetic pack</small></nav></header>
+<main>
+<section id=status class=flex role=status><h1 id=title>Waiting for controller</h1><span id=info></span></section>
+<div id=metrics></div>
+<div class=layout><div><section><div class=flex><h2>Cell telemetry</h2><h2 id=range></h2></div><div id=cells></div></section>
+<section><div class=flex><h2>Applied current &nbsp;·&nbsp; A</h2><h2 style="color:#ad5c0b">Peak temperature &nbsp;·&nbsp; °C</h2></div><svg viewBox="0 0 750 175" id=graph role=img aria-label="Current and maximum temperature against elapsed seconds"></svg></section></div>
+<aside><div id=live><h2>Request mode</h2><div class=buttons><button id=idle>Idle</button><button id=drive>Drive</button><button id=charge>Charge</button></div>
+<hr><h2>Fault injection</h2><button id=weak>Cell 07 &nbsp; · &nbsp; 3.500 V</button><button id=heat>Cell 04 &nbsp; · &nbsp; 60 °C</button><button id=clear>Remove overrides</button><button hidden id=cool>Cooling</button><hr><h2>Controller</h2><button id=pause>Pause updates</button><button id=reset>Reset in idle</button><button id=stop>Emergency stop</button></div>
+<div hidden id=replay><h2>Recorded demonstration</h2><button id=play>Play from start</button><input aria-label="Sample" id=seek type=range min=0><p id=caption></p><hr><h2>Jump to event</h2><div id=jumps></div></div></aside></div>
+<footer class=flex><span id=details></span><a id=download href="/log.csv" download="VoltSense.csv">Save CSV</a><span>Educational simulation only</span></footer>
+</main>
+<script>
+const recording=null;
+const $=id=>document.getElementById(id);
+const flags=n=>['Overvoltage','Undervoltage','Overheat','Imbalance','Emergency stop','Link'].filter((_,i)=>n&(1<<i)).join(' + ');
+function draw(r){
+ if(!r.volts)return;
+ const {active_flags:a,latched_flags:l,history:h}=r;
+ $('source').textContent=[recording?'Replay':'Live',r.backend,r.model].join('   /   ');
+ $('status').classList.toggle('bad',!!(r.stale||l||r.stopped||!r.allowed));
+ $('title').textContent=r.paused?'Updates paused':r.stale?'Link stale · reset required':a?flags(a):l?'Latched · '+flags(l):r.stopped?'Stopped':!r.allowed?'Waiting for idle':r.applied_A?r.mode+' enabled':'Ready · idle';
+ $('info').textContent='Request '+r.mode+'   |   Active '+(a??'–')+'   |   Latch '+(l??'–')+'   |   MCU permit '+(r.allowed??'–');
+ $('metrics').innerHTML=[['Pack voltage',(r.pack_mV/1000).toFixed(2)+' V'],['Applied current', (r.applied_A>0?'+':'')+r.applied_A+' A'],['Cell spread',r.spread+' mV'],['Hottest · C'+r.hottest,(r.max_temp_dC/10).toFixed(1)+' °C']].map(([k,v])=>'<article><label>'+k+'</label><div>'+v+'</div></article>').join('');
+ $('range').textContent=r.min_mV+' – '+r.max_mV+' mV';
+ $('cells').innerHTML=r.volts.map((v,i)=>'<div class="cell '+(v<3000||v>4200||r.max_mV-v>200||r.temps[i]>=550?'warn':'')+'">CELL '+String(i+1).padStart(2,'0')+'<b>'+(v/1000).toFixed(3)+' V</b>'+(r.temps[i]/10).toFixed(1)+' °C<i style="width:'+Math.min(100,Math.max(1,(v-3000)/12))+'%"></i></div>').join('');
+ $('details').textContent='Frame '+r.seq+'   /   Model '+r.sim_time_s.toFixed(1)+' s   /   Charge '+r.charge_pct.toFixed(4)+'%   /   RTT '+(r.rtt_ms?.toFixed(3)??'–')+' ms';
+ for(let id of ['idle','drive','charge'])$(id).classList.toggle('on',r.mode.toLowerCase()==id);
+ $('pause').textContent=r.paused?'Resume updates':'Pause updates';
+ $('cool').hidden=r.model!='dynamic';
+ $('cool').textContent=r.cooling?'Disable cooling':'Enable cooling';
+ let t=h[0][0],span=Math.max(.1,h.at(-1)[0]-t), x=d=>34+678*(d[0]-t)/span;
+ let svg='';
+ for(let i=0;i<=3;i++){
+ let y=17+i*42;
+ svg+='<path stroke="#e1e8ea" d="M34 '+y+'h678"/><text x="4" y="'+(y+4)+'">'+(2-i)+'</text><text x="720" y="'+(y+4)+'">'+(65-15*i)+'</text><text x="'+(24+i*220)+'" y="169">'+(t+span*i/3).toFixed(1)+'s</text>';
+ }
+ for(let k of [2,1]){
+ let y=d=>k==1?101-42*d[1]:143-(d[2]-20)*2.8;
+ svg+='<path stroke="'+(k==1?'#087f75':'#d17c1c')+'" fill="none" stroke-width="3" d="M34 '+y(h[0])+h.slice(1).map(d=>' H'+x(d)+' V'+y(d)).join('')+'"/>';
+ }
+ if(recording)svg+='<path stroke="#233b50" stroke-dasharray="4" d="M'+x([r.wall_s])+' 5v145"/>';
+ $('graph').innerHTML=svg;
+}
+if(recording){
+ $('live').hidden=true;$('replay').hidden=false;
+ const history=recording.map(r=>[r.wall_s,r.applied_A,r.max_temp_dC/10]);
+ let timer,index=0;
+ function show(i){
+ index=i;let r=recording[i];$('seek').value=i;draw({...r,history});
+ $('caption').textContent=({idle:'Healthy idle establishes permission.',drive:'All cells agree. Current flows through the series pack.',weak:'Cell 7 drops by 250 mV. Both voltage limits still pass. Bit 8 stops current.',restored:'The readings recover. Drive is still requested, but the latch holds at 8.',reset:'An explicit reset clears the latch in idle. Current stays at zero.',resume:'A separate drive command restores +2 A.'})[r.case];
+ }
+ function halt(){clearInterval(timer);timer=null;$('play').textContent='Play from start'}
+ $('seek').max=recording.length-1;$('seek').oninput=e=>{halt();show(+e.target.value)};
+ $('play').onclick=()=>{if(timer)return halt();show(0);$('play').textContent='Pause';timer=setInterval(()=>index==recording.length-1?halt():show(index+1),100)};
+ ['Idle','Drive','Weak cell','Restored','Reset','Resume'].forEach((name,i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>{halt();show(i*10)};$('jumps').append(b)});
+ show(25);
+}else{
+ for(let b of document.querySelectorAll('#live button'))b.onclick=()=>fetch('/'+b.id,{method:'POST',headers:{'X-Volt':'1'}});
+ async function poll(){try{draw(await (await fetch('/state',{signal:AbortSignal.timeout(750)})).json())}catch{$('title').textContent='Dashboard offline · last sample';$('status').classList.add('bad')}setTimeout(poll,100)}poll();
+}
+</script></html>
+
